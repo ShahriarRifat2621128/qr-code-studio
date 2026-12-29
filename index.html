@@ -50,21 +50,48 @@ button{border:0;border-radius:999px;padding:12px 20px;font:inherit;font-weight:7
 </div>
 <footer>QR Code Studio v1.0.0</footer>
 </main>
-<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 const canvas=$('qr');
-function options(){return{width:Number($('size').value),margin:Number($('margin').value),errorCorrectionLevel:$('level').value,color:{dark:$('fg').value,light:$('bg').value}};}
-async function render(){
+function makeQr(text,level){
+for(let type=1;type<=40;type++){
+try{const qr=qrcode(type,level);qr.addData(text);qr.make();return qr;}
+catch(error){if(type===40)throw error;}
+}
+}
+function render(){
 const text=$('text').value.trim();
 $('sizeValue').textContent=$('size').value;
 if(!text){$('status').textContent='Enter text or a URL to generate a QR code.';return;}
-try{await QRCode.toCanvas(canvas,text,options());$('status').textContent='QR code updated.';}
-catch(error){$('status').textContent='Could not generate QR code: '+error.message;}
+try{
+const qr=makeQr(text,$('level').value);
+const count=qr.getModuleCount();
+const margin=Number($('margin').value);
+const size=Number($('size').value);
+canvas.width=size;canvas.height=size;
+const ctx=canvas.getContext('2d');
+const cell=size/(count+margin*2);
+ctx.fillStyle=$('bg').value;ctx.fillRect(0,0,size,size);
+ctx.fillStyle=$('fg').value;
+for(let row=0;row<count;row++)for(let col=0;col<count;col++){
+if(qr.isDark(row,col))ctx.fillRect(Math.floor((col+margin)*cell),Math.floor((row+margin)*cell),Math.ceil(cell),Math.ceil(cell));
+}
+$('status').textContent='QR code updated.';
+}catch(error){$('status').textContent='Could not generate QR code: '+error.message;}
 }
 function save(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}
 $('downloadPng').addEventListener('click',()=>canvas.toBlob(blob=>{if(blob)save(blob,'qr-code.png');},'image/png'));
-$('downloadSvg').addEventListener('click',async()=>{const svg=await QRCode.toString($('text').value.trim(),{...options(),type:'svg'});save(new Blob([svg],{type:'image/svg+xml'}),'qr-code.svg');});
+$('downloadSvg').addEventListener('click',()=>{
+try{
+const qr=makeQr($('text').value.trim(),$('level').value);
+const count=qr.getModuleCount();const margin=Number($('margin').value);const size=Number($('size').value);
+const total=count+margin*2;let rects='';
+for(let row=0;row<count;row++)for(let col=0;col<count;col++)if(qr.isDark(row,col))rects+='<rect x="'+(col+margin)+'" y="'+(row+margin)+'" width="1" height="1"/>';
+const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+size+'" height="'+size+'" viewBox="0 0 '+total+' '+total+'"><rect width="'+total+'" height="'+total+'" fill="'+$('bg').value+'"/><g fill="'+$('fg').value+'">'+rects+'</g></svg>';
+save(new Blob([svg],{type:'image/svg+xml'}),'qr-code.svg');
+}catch(error){$('status').textContent='Could not generate SVG: '+error.message;}
+});
 $('copy').addEventListener('click',async()=>{try{const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);$('status').textContent='QR code copied to clipboard.';}catch{$('status').textContent='Copy is not available in this browser; use Download PNG.';}});
 ['text','fg','bg','size','level','margin'].forEach(id=>$(id).addEventListener('input',render));
 render();
